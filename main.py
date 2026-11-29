@@ -1,3 +1,5 @@
+import os
+import threading
 from datetime import datetime
 import speech_recognition as sr
 import pyttsx3 
@@ -5,16 +7,19 @@ import webbrowser
 import wikipedia
 import wolframalpha
 
+from commands import HELP_TEXT, describe_duration, is_activated, parse, strip_activation
+
 engine = pyttsx3.init()
 voices = engine.getProperty('voices')
 engine.setProperty('voice', voices[0].id)
-activationWords = ['computer', 'hey computer']
 
 chrome_path = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
 webbrowser.register('chrome', None, webbrowser.BackgroundBrowser(chrome_path))
 
-appId = 'J3LGLE-2LQU99E4XL'
-wolframClient = wolframalpha.Client(appId)
+# The Wolfram|Alpha key comes from the environment, never from source control:
+#   export WOLFRAM_APP_ID=...   (Windows: setx WOLFRAM_APP_ID ...)
+appId = os.environ.get('WOLFRAM_APP_ID')
+wolframClient = wolframalpha.Client(appId) if appId else None
 
 def speak(text, rate=120):
     engine.setProperty('rate', rate)
@@ -60,6 +65,8 @@ def listOrDict(var):
         return var['plaintext']
 
 def search_wolframAlpha(query=''):
+    if wolframClient is None:
+        return 'Wolfram Alpha is not configured. Set the WOLFRAM_APP_ID environment variable.'
     response = wolframClient.query(query)
     if response['@success'] == 'false':
         return 'Could not compute'
@@ -75,57 +82,65 @@ def search_wolframAlpha(query=''):
         question = listOrDict(pod0['subpod'])
         return question.split('(')[0]
 
+def start_timer(seconds):
+    threading.Timer(seconds, lambda: speak(f'Timer finished: {describe_duration(seconds)}.')).start()
+
+
 if __name__ == '__main__':
     speak('All systems nominal.')
 
     while True:
-        query = parseCommand().lower().split()
-        if any(word in query for word in activationWords):
-            query = [word for word in query if word not in activationWords]
+        spoken = parseCommand().lower().split()
+        if not is_activated(spoken):
+            continue
+        cmd = parse(strip_activation(spoken))
 
-            if query[0] == 'say':
-                if 'hello' in query:
-                    speak('Greetings, all.')
-                else: 
-                    query.pop(0)
-                    speech = ' '.join(query)
-                    speak(speech)
+        if cmd.name == 'say':
+            speak('Greetings, all.' if cmd.arg == 'greetings' else cmd.arg)
 
-            elif query[0] == 'go' and query[1] == 'to':
-                speak('Opening...')
-                query = ' '.join(query[2:])
-                webbrowser.get('chrome').open_new(query)
+        elif cmd.name == 'open':
+            speak('Opening...')
+            webbrowser.get('chrome').open_new(cmd.arg)
 
-            elif query[0] == 'wikipedia':
-                query = ' '.join(query[1:])
-                speak('Querying the universal databank.')
-                speak(search_wikipedia(query))
-                
-            elif query[0] in ['compute', 'computer']:
-                query = ' '.join(query[1:])
-                speak('Computing')
-                try: 
-                    result = search_wolframAlpha(query)
-                    speak(result)
-                except:
-                    speak('Unable to compute.')
+        elif cmd.name == 'wikipedia':
+            speak('Querying the universal databank.')
+            speak(search_wikipedia(cmd.arg))
 
-            elif query[0] == 'log':
-                speak('Ready to record your note')
-                newNote = parseCommand().lower()
-                now = datetime.now().strftime('%Y-%m-%d-%H-%M-%S')
-                try:
-                    with open(f'note_{now}.txt', 'w') as newFile:
-                        newFile.write(newNote)
-                    speak('Note written')
-                except Exception as e:
-                    speak('Failed to write note.')
-                    print(e)
+        elif cmd.name == 'compute':
+            speak('Computing')
+            try:
+                speak(search_wolframAlpha(cmd.arg))
+            except Exception:
+                speak('Unable to compute.')
 
-            elif query[0] == 'help':
-                help_message = "Available commands are: say, go to, wikipedia, compute, log, exit."
-                speak(help_message)
+        elif cmd.name == 'log':
+            speak('Ready to record your note')
+            newNote = parseCommand().lower()
+            now = datetime.now().strftime('%Y-%m-%d-%H-%M-%S')
+            try:
+                with open(f'note_{now}.txt', 'w') as newFile:
+                    newFile.write(newNote)
+                speak('Note written')
+            except Exception as e:
+                speak('Failed to write note.')
+                print(e)
 
-            elif query[0] == 'exit':
-                speak('Goodbye')
-                break
+        elif cmd.name == 'time':
+            speak(datetime.now().strftime('It is %I:%M %p.'))
+
+        elif cmd.name == 'date':
+            speak(datetime.now().strftime('Today is %A, %B %d.'))
+
+        elif cmd.name == 'timer':
+            start_timer(cmd.seconds)
+            speak(f'Timer set for {describe_duration(cmd.seconds)}.')
+
+        elif cmd.name == 'help':
+            speak(HELP_TEXT)
+
+        elif cmd.name == 'exit':
+            speak('Goodbye')
+            break
+
+        else:
+            speak('I did not understand that command. Say help for the list.')
