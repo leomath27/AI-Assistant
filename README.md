@@ -9,6 +9,7 @@ A simple voice-activated assistant that can perform various tasks such as search
 - **Wikipedia Search**: Fetches summaries from Wikipedia articles.
 - **Wolfram Alpha Integration**: Computes answers to queries and provides information.
 - **Note-Taking**: Allows users to log notes with a timestamp.
+- **Time, date and timers**: "computer time", "computer date", "computer timer for five minutes" (digits or spoken numbers, hours/minutes/seconds, e.g. "1 hour and 30 minutes").
 - **Web Browsing**: Opens URLs in a web browser.
 
 ## Requirements
@@ -29,3 +30,16 @@ You can install the required libraries using pip:
 
 ```bash
 pip install SpeechRecognition pyttsx3 wikipedia-api wolframalpha
+
+## Configuration
+
+The Wolfram|Alpha key is read from the `WOLFRAM_APP_ID` environment variable (not stored in the code).
+
+## Tests
+
+Command parsing lives in `commands.py` and is tested without a microphone or network:
+
+```bash
+pip install pytest
+pytest
+```
